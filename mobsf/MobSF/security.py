@@ -319,6 +319,20 @@ def sanitize_for_logging(filename: str, max_length: int = 255) -> str:
     return filename[:max_length]
 
 
+# C0/C1 controls (incl. \r, \n, \x00, \x7f, U+0085) and Unicode line breaks.
+_LOG_CONTROL_CHARS = re.compile('[\x00-\x1f\x7f-\x9f\u2028\u2029]')
+
+
+def sanitize_log_text(text: str, max_length: int = 500) -> str:
+    """Make free-form text (e.g. tool stderr) safe for a single log line.
+
+    Unlike sanitize_for_logging, spaces and punctuation are kept so the
+    text stays readable; only control characters and line breaks are
+    replaced with a space. Keeps the first max_length characters.
+    """
+    return _LOG_CONTROL_CHARS.sub(' ', str(text))[:max_length]
+
+
 # IPv4 ranges that must never be contacted by SSRF-sensitive fetches.
 _DISALLOWED_IPV4_NETWORKS = tuple(ipaddress.IPv4Network(n) for n in (
     '127.0.0.0/8',

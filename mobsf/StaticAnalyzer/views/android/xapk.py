@@ -1,7 +1,6 @@
 # -*- coding: utf_8 -*-
 """Handle XAPK File."""
 import logging
-import subprocess
 from json import dump, load
 from shutil import move
 from pathlib import Path
@@ -21,6 +20,7 @@ from mobsf.MobSF.utils import (
     java_command,
     scan_state_file,
 )
+from mobsf.StaticAnalyzer.views.android.tool_runner import run_tool
 
 logger = logging.getLogger(__name__)
 
@@ -222,7 +222,18 @@ def handle_aab(app_dic):
         ]
         if not apks.exists() and aab_path.exists():
             # Convert AAB to APKS
-            subprocess.run(args, timeout=300)
+            result = run_tool('bundletool', args, timeout=300)
+            if result.timed_out:
+                msg = 'Converting AAB to APK timed out'
+                logger.warning(msg)
+                append_scan_status(
+                    checksum, msg, 'bundletool timed out after 300s')
+                return None
+            if not result.ok:
+                append_scan_status(
+                    checksum,
+                    'bundletool failed to convert AAB to APK',
+                    f'bundletool returncode={result.returncode}')
         # Extract APK from APKS
         for apk_file in unzip(checksum, apks.as_posix(), app_dic['app_dir']):
             full_path = app_dic['app_dir'] / apk_file
@@ -232,10 +243,6 @@ def handle_aab(app_dic):
                 apks.unlink()
                 return True
         raise Exception('Unable to convert AAB to APK')
-    except subprocess.TimeoutExpired as exp:
-        msg = 'Converting AAB to APK timed out'
-        logger.warning(msg)
-        append_scan_status(checksum, msg, repr(exp))
     except Exception as exp:
         msg = 'Failed to convert AAB to APK'
         logger.exception(msg)
